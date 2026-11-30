@@ -2,6 +2,14 @@
 
 Release notes before 0.21.0 are retained as unlinked history; their repository and tags were removed.
 
+## [0.23.0-preview.7] - 2026-11-30
+
+### Fixed
+
+- Brief printer connection or status-read failures no longer reactivate an
+  already-confirmed cartridge check after reconnecting. Physical cover and
+  cartridge changes still require confirmation.
+
 ## [0.23.0-preview.6] - 2026-11-25
 
 ### Added
@@ -1297,6 +1305,7 @@ Initial release of Label Printer Server.
 **Printing limitation:** Cancellation may finish the current label before stopping
 subsequent labels.
 
+[0.23.0-preview.7]: https://github.com/tarobits/taros-label-room/compare/v0.23.0-preview.6...v0.23.0-preview.7
 [0.23.0-preview.6]: https://github.com/tarobits/taros-label-room/compare/v0.23.0-pre5...v0.23.0-preview.6
 [0.22.0]: https://github.com/tarobits/taros-label-room/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/tarobits/taros-label-room/tree/v0.21.0
