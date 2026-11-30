@@ -267,6 +267,87 @@ def test_preflight_rechecks_detection_and_disconnect_invalidates_confirmation():
     assert not backend.get_status().media_confirmed
 
 
+@pytest.mark.parametrize("failure", [OSError, TimeoutError])
+def test_acknowledged_cover_check_does_not_return_after_idle_transport_failure(
+    monkeypatch, failure
+):
+    transport = DetectedTapeTransport(media=1)
+    backend = BrotherPTP710BT(transport)
+    transport.pending.extend(
+        (transport.packet(5, notification=1), transport.packet(5, notification=2))
+    )
+    changed = backend.get_status()
+    assert changed.media_changed and changed.media is not None
+    backend.configure_media(MediaSelection(24, verified_fingerprint=changed.media.verification_key))
+    verified = backend.get_status()
+    assert verified.media is not None and not verified.media_changed
+
+    def unavailable():
+        raise failure("Transient Bluetooth status failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(transport, "open", unavailable)
+        for _ in range(3):
+            disconnected = backend.get_status()
+            assert not disconnected.connected
+            assert not disconnected.error_requires_investigation
+    recovered = backend.get_status()
+    assert recovered.connected and recovered.error is None
+    assert not recovered.media_changed
+    assert recovered.media is not None
+    assert recovered.media.verification_key == verified.media.verification_key
+    # Transport uncertainty still invalidates third-party media overrides.
+    assert recovered.media.fingerprint != verified.media.fingerprint
+    backend.print_batch([label()])
+
+    sent = len(transport.writes)
+    transport.pending.append(transport.packet(5, notification=2))
+    with pytest.raises(PrintNotStarted, match="confirm the installed cartridge"):
+        backend.print_batch([label()])
+    assert not any(data.startswith(b"\x1biz") for data in transport.writes[sent:])
+
+
+@pytest.mark.parametrize("event", ["cover", "identity", "no_media", "power_off"])
+def test_physical_events_during_transport_recovery_still_require_cartridge_check(event):
+    transport = DetectedTapeTransport(media=1)
+    backend = BrotherPTP710BT(transport)
+    transport.pending.append(transport.packet(5, notification=2))
+    original = backend.get_status()
+    assert original.media is not None
+    backend.configure_media(
+        MediaSelection(24, verified_fingerprint=original.media.verification_key)
+    )
+    assert not backend.get_status().media_changed
+    transport.disconnected = True
+    assert not backend.get_status().connected
+    transport.disconnected = False
+    if event == "cover":
+        transport.pending.append(transport.packet(5, notification=2))
+    elif event == "identity":
+        transport.width = 12
+        transport.pending.append(transport.packet())
+        transport.width = 24
+    elif event == "no_media":
+        # Even if firmware retains the width/color fields, the no-media error
+        # is physical evidence, unlike an unreadable status request.
+        transport.errors = (1, 0)
+        transport.pending.append(transport.packet())
+        transport.errors = (0, 0)
+    else:
+        transport.pending.append(transport.packet(4))
+    recovered = backend.get_status()
+    assert recovered.media_changed and recovered.media is not None
+    assert recovered.media.verification_key != original.media.verification_key
+    # Another timeout must not clear an event which has not been acknowledged.
+    transport.disconnected = True
+    assert not backend.get_status().connected
+    transport.disconnected = False
+    assert backend.get_status().media_changed
+    with pytest.raises(PrintNotStarted, match="confirm the installed cartridge"):
+        backend.print_batch([label()])
+    assert not any(data.startswith(b"\x1biz") for data in transport.writes)
+
+
 def test_only_users_with_cartridge_swap_access_can_confirm(accounts):
     admin, alice, _ = accounts
     tape = profile(admin)

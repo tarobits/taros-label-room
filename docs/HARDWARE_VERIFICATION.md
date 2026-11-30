@@ -19,14 +19,27 @@ specification, OS family, print settings, and measured results. Use anonymous de
 labels when comparing units; omit serial numbers, hostnames, local usernames,
 network addresses, and deployment logs containing account information.
 
-## Bluetooth acceptance pending
+## Bluetooth verification
+
+On 2026-11-26, the user reported successful Bluetooth pairing, printing, and
+reconnection after the host restarted on a companion installation. Host model,
+OS version, firmware, tape, resolution, and batch size were not specified.
+These observations confirm that setup, not every Bluetooth configuration.
+
+The same report identified an unwanted cartridge-check prompt after several
+hours while the printer still appeared connected, with no cover opening or
+cartridge replacement. Automated tests reproduce a matching path: a transient
+status-read failure after an acknowledged cover event used to invalidate its
+verification key. The adapter now keeps transport failures separate from
+physical cartridge events. Confirmation that this resolves the reported
+long-running hardware behavior is still pending.
 
 The native Linux Bluetooth implementation has simulated BlueZ and socket tests,
 including discovery, scoped pairing, permission rejection, timeout cleanup,
 disconnects without replay, and USB/Bluetooth switching with queued labels.
-These do not establish successful physical Bluetooth printing.
+Simulated tests do not replace the physical observations above.
 
-On a Linux/Raspberry Pi host, verify pairing from both main and companion
+Further acceptance should verify pairing from both main and companion
 interfaces under the installed service account, status/media detection, a
 single label and a multi-label batch, reconnection after printer/host restart,
 and switching both ways with queued work. Interrupt a controlled test print

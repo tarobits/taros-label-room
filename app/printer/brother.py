@@ -349,6 +349,7 @@ class BrotherPTP710BT:
         self.selection: MediaSelection | None = None
         self._media_identity: bytes | None = None
         self._media_epoch = 0
+        self._transport_epoch = 0
         self._media_unavailable = False
         self._access_epoch = 0
         self._access_session = uuid.uuid4().hex
@@ -358,10 +359,9 @@ class BrotherPTP710BT:
     def configure_media(self, selection: MediaSelection | None) -> None:
         self.selection = selection
 
-    def _fingerprint(self, status: StatusPacket) -> str:
-        return hashlib.sha256(
-            status.media_identity + str(self._media_epoch).encode("ascii")
-        ).hexdigest()
+    def _fingerprint(self, status: StatusPacket, *, physical_only: bool = False) -> str:
+        epoch = self._media_epoch + (0 if physical_only else self._transport_epoch)
+        return hashlib.sha256(status.media_identity + str(epoch).encode("ascii")).hexdigest()
 
     def _confirmable(self, status: StatusPacket) -> bool:
         return (
@@ -374,7 +374,7 @@ class BrotherPTP710BT:
 
     def _verification_key(self, status: StatusPacket) -> str:
         return hashlib.sha256(
-            f"{self._access_session}:{self._fingerprint(status)}:{self._access_epoch}".encode()
+            f"{self._access_session}:{self._fingerprint(status, physical_only=True)}:{self._access_epoch}".encode()
         ).hexdigest()
 
     def _needs_verification(self, status: StatusPacket) -> bool:
@@ -519,12 +519,15 @@ class BrotherPTP710BT:
                 error_requires_investigation=status.requires_investigation,
             )
         except Exception as error:
-            self._invalidate_media()
+            # A lost status read invalidates a media-mismatch override, but is
+            # not evidence of another cover/cartridge event. Otherwise a past,
+            # acknowledged event becomes pending again after a Bluetooth hiccup.
+            self._transport_epoch += 1
             return PrinterStatus(
                 False,
                 None,
                 str(error),
-                # An idle USB disconnect/timeout is recoverable. Actual printer
+                # An idle transport disconnect/timeout is recoverable. Actual printer
                 # faults arrive as status packets above; malformed status and
                 # unexpected failures still require investigation.
                 error_requires_investigation=not isinstance(error, OSError),

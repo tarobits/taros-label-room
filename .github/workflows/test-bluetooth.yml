@@ -27,7 +27,7 @@ jobs:
       - run: python -m venv .venv
       - run: .venv/bin/python -m pip install -c requirements.lock '.[dev]'
       - name: Simulate transport, authorization and connection changes
-        run: .venv/bin/python -m pytest tests/test_bluetooth.py tests/test_brother.py tests/test_web_printers.py tests/test_companion_station.py tests/test_printer_lifecycle.py -q --show-capture=no --tb=short
+        run: .venv/bin/python -m pytest tests/test_bluetooth.py tests/test_brother.py tests/test_cartridge_confirmation.py tests/test_web_printers.py tests/test_companion_station.py tests/test_printer_lifecycle.py -q --show-capture=no --tb=short
       - name: Verify deployment selection, recovery and retention
         run: .venv/bin/python -m pytest tests/test_update.py tests/test_update_retention.py tests/test_install.py tests/test_release_channels.py tests/test_releases.py tests/test_companion_deployment.py -q --show-capture=no --tb=short
       - run: npm ci --prefix frontend

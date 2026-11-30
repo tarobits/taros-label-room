@@ -326,6 +326,23 @@ def test_cartridge_confirmation_roundtrip_does_not_latch_investigation(
         assert printer["status"]["error"] is None
         assert not printer["dashboard"]["cartridge_check_pending"]
 
+        # A short idle link loss must not turn the acknowledged cover event
+        # into another cartridge check when the companion reconnects.
+        for _ in range(2):
+            transport.disconnected = True
+            agent.sync()
+            worker.tick()
+            assert not agent.statuses["usb-one"]["connected"]
+            transport.disconnected = False
+            agent.sync()
+            worker.tick()
+            agent.sync()
+            recovered = client.get("/api/station").json()["printers"][0]
+            assert recovered["status"]["connected"]
+            assert recovered["status"]["error"] is None
+            assert not recovered["blocked"]
+            assert not recovered["dashboard"]["cartridge_check_pending"]
+
         # The companion's own controls also work during a server worker poll.
         unlock(client)
         with worker.printer_lock:
