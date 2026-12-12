@@ -101,6 +101,35 @@ async def device(bus, wanted, *, paired=False):
     return matches[0]
 
 
+async def refresh_device(bus, wanted):
+    """Refresh BlueZ's cached bond state after a configured device looks unpaired."""
+    entries = await objects(bus)
+    adapters = sorted(
+        path for path, entry in entries.items() if entry.get(ADAPTER, {}).get("Powered")
+    )
+    if not adapters:
+        raise failure("bluetoothAdapterOff")
+    started = []
+    try:
+        for adapter in adapters:
+            await call(
+                bus,
+                adapter,
+                ADAPTER,
+                "SetDiscoveryFilter",
+                "a{sv}",
+                [{"Transport": Variant("s", "bredr")}],
+            )
+            await call(bus, adapter, ADAPTER, "StartDiscovery")
+            started.append(adapter)
+        await asyncio.sleep(5)
+    finally:
+        for adapter in started:
+            with suppress(Exception):
+                await call(bus, adapter, ADAPTER, "StopDiscovery", timeout=2)
+    return await device(bus, wanted, paired=True)
+
+
 class PairingAgent(ServiceInterface):
     # Exported methods use D-Bus signatures, not Python forward-reference types.
     def __init__(self, path):
@@ -314,7 +343,16 @@ class BluetoothTransport:
 
     async def _session(self, ready):
         async with connection() as bus:
-            path, _ = await device(bus, self.address, paired=True)
+            try:
+                path, _ = await device(bus, self.address, paired=True)
+            except OSError as error:
+                message = error.args[0] if error.args else None
+                if (
+                    not isinstance(message, Message)
+                    or message.key != "printerMessages.bluetoothNotPaired"
+                ):
+                    raise
+                path, _ = await refresh_device(bus, self.address)
             connected = asyncio.get_running_loop().create_future()
             profile = SerialProfile(path, connected)
             profile_path = "/labelroom/serial"

@@ -32,6 +32,7 @@ class Bluez:
         self.exports = {}
         self.peers = []
         self.fail = None
+        self.pair_on_discovery = False
 
     def export(self, path, interface):
         self.exports[path] = interface
@@ -70,6 +71,8 @@ class Bluez:
         if message.member == "Pair":
             agent = self.exports["/labelroom/pairing"]
             assert agent.RequestPinCode.__wrapped__(agent, PATH) == "0000"
+            self.paired = True
+        if message.member == "StartDiscovery" and self.pair_on_discovery:
             self.paired = True
         if message.member == "ConnectProfile":
             left, right = socket.socketpair()
@@ -217,6 +220,26 @@ def test_failed_connect_does_not_disconnect_another_client_and_can_retry(bluez):
     bluez.fail = None
     transport.open()
     transport.close()
+
+
+def test_transport_refreshes_stale_bond_state_without_repairing(bluez):
+    bluez.pair_on_discovery = True
+    transport = bt.BluetoothTransport(MAC)
+    transport.open()
+    assert bluez.calls.count("StartDiscovery") == 1
+    assert "Pair" not in bluez.calls
+    assert bluez.calls.count("ConnectProfile") == 1
+    transport.close()
+
+
+def test_transport_does_not_pair_when_refresh_confirms_unpaired(bluez):
+    transport = bt.BluetoothTransport(MAC)
+    with pytest.raises(OSError, match="not paired"):
+        transport.open()
+    assert bluez.calls.count("StartDiscovery") == 1
+    assert "Pair" not in bluez.calls
+    assert "ConnectProfile" not in bluez.calls
+    assert transport.thread is not None and not transport.thread.is_alive()
 
 
 def test_unexpected_profile_connection_closes_received_descriptor():
