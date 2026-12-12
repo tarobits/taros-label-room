@@ -2,6 +2,13 @@
 
 Release notes before 0.21.0 are retained as unlinked history; their repository and tags were removed.
 
+## [0.23.0-preview.8] - 2026-12-12
+
+### Fixed
+
+- Bluetooth connections refresh stale pairing status before reporting that a
+  configured printer is unpaired. Existing bonds are reused without pairing again.
+
 ## [0.23.0-preview.7] - 2026-11-30
 
 ### Fixed
